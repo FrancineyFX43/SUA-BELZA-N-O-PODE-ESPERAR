@@ -1,0 +1,333 @@
+`src/components/AppRetorno.tsx`:
+
+```tsx
+"use client";
+
+import React, { useMemo, useState } from "react";
+import type { ClienteRetorno, PerfilAcesso } from "@/src/types/retorno";
+
+const ETAPAS = [
+  "Cadastrar clientes",
+  "Revisar retorno",
+  "Enviar lembrete",
+] as const;
+
+const INICIAIS: ClienteRetorno[] = [
+  {
+    id: "1",
+    nome: "Camila Souza",
+    telefone: "5592999990001",
+    ultimoAtendimento: "2026-10-15",
+    lembreteEnviado: false,
+    grupo: "Salão Principal",
+  },
+  {
+    id: "2",
+    nome: "Fernanda Lima",
+    telefone: "5592999990002",
+    ultimoAtendimento: "2026-11-02",
+    lembreteEnviado: true,
+    grupo: "Salão Principal",
+  },
+];
+
+function montarLinkWhatsApp(cliente: ClienteRetorno): string {
+  const texto = `Oi ${cliente.nome}! Notamos que seu último atendimento foi em ${cliente.ultimoAtendimento}. Quer agendar seu retorno?`;
+  return `https://wa.me/${cliente.telefone.replace(/\D/g, "")}?text=${encodeURIComponent(texto)}`;
+}
+
+export function AppRetorno() {
+  const [perfil, setPerfil] = useState<PerfilAcesso>("admin");
+  const [clientes, setClientes] = useState<ClienteRetorno[]>(INICIAIS);
+  const [busca, setBusca] = useState("");
+  const [filtro, setFiltro] = useState<"todos" | "pendente" | "enviado">("todos");
+  const [etapaAtual, setEtapaAtual] = useState(0);
+
+  const [editandoId, setEditandoId] = useState<string | null>(null);
+  const [nome, setNome] = useState("");
+  const [telefone, setTelefone] = useState("");
+  const [ultimoAtendimento, setUltimoAtendimento] = useState("");
+  const [erro, setErro] = useState<string | null>(null);
+  const [confirmarExcluirId, setConfirmarExcluirId] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+
+  const podeEditar = perfil === "admin" || perfil === "equipe";
+
+  const filtrados = useMemo(() => {
+    return clientes.filter((c) => {
+      const bateBusca =
+        c.nome.toLowerCase().includes(busca.toLowerCase()) ||
+        c.telefone.includes(busca);
+      const bateFiltro =
+        filtro === "todos" ||
+        (filtro === "pendente" && !c.lembreteEnviado) ||
+        (filtro === "enviado" && c.lembreteEnviado);
+      return bateBusca && bateFiltro;
+    });
+  }, [clientes, busca, filtro]);
+
+  function salvarCliente(e: React.FormEvent) {
+    e.preventDefault();
+    if (!podeEditar) {
+      setAviso("Apenas equipe ou administrador podem cadastrar ou editar.");
+      return;
+    }
+    if (!nome.trim() || !telefone.trim() || !ultimoAtendimento) {
+      setErro("Preencha nome, telefone e data do último atendimento.");
+      return;
+    }
+    setErro(null);
+
+    if (editandoId) {
+      setClientes((prev) =>
+        prev.map((c) =>
+          c.id === editandoId
+            ? { ...c, nome: nome.trim(), telefone: telefone.trim(), ultimoAtendimento }
+            : c
+        )
+      );
+      setAviso("Cadastro atualizado (somente nesta sessão).");
+    } else {
+      const novo: ClienteRetorno = {
+        id: String(Date.now()),
+        nome: nome.trim(),
+        telefone: telefone.trim(),
+        ultimoAtendimento,
+        lembreteEnviado: false,
+        grupo: "Salão Principal",
+      };
+      setClientes((prev) => [novo, ...prev]);
+      setAviso("Cliente adicionada (somente nesta sessão).");
+    }
+
+    setEditandoId(null);
+    setNome("");
+    setTelefone("");
+    setUltimoAtendimento("");
+  }
+
+  function iniciarEdicao(cliente: ClienteRetorno) {
+    setEditandoId(cliente.id);
+    setNome(cliente.nome);
+    setTelefone(cliente.telefone);
+    setUltimoAtendimento(cliente.ultimoAtendimento);
+    setErro(null);
+  }
+
+  function excluirConfirmado(id: string) {
+    setClientes((prev) => prev.filter((c) => c.id !== id));
+    setConfirmarExcluirId(null);
+    setAviso("Registro removido.");
+  }
+
+  function enviarLembrete(cliente: ClienteRetorno) {
+    const url = montarLinkWhatsApp(cliente);
+    setClientes((prev) =>
+      prev.map((c) => (c.id === cliente.id ? { ...c, lembreteEnviado: true } : c))
+    );
+    window.open(url, "_blank", "noopener,noreferrer");
+    setAviso(`Lembrete preparado para ${cliente.nome}.`);
+  }
+
+  return (
+    <main className="mx-auto max-w-4xl px-4 py-8 text-[#292535]">
+      <header className="mb-6 rounded-2xl border border-[#A678DA]/40 bg-white p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-semibold">SUA BELEZA NÃO PODE ESPERAR</h1>
+            <p className="text-sm text-[#292535]/75">
+              Retorno simples de clientes antigas. Sem banco de dados: os dados não são salvos após fechar ou recarregar.
+            </p>
+          </div>
+          <label className="text-sm">
+            <span className="mr-2 font-medium">Perfil (simulado):</span>
+            <select
+              value={perfil}
+              onChange={(e) => setPerfil(e.target.value as PerfilAcesso)}
+              className="rounded-lg border border-[#7047EB]/40 px-3 py-1.5"
+            >
+              <option value="admin">Admin (convite/liberação)</option>
+              <option value="equipe">Equipe (grupo)</option>
+              <option value="cliente">Cliente</option>
+              <option value="visitante">Visitante</option>
+            </select>
+          </label>
+        </div>
+
+        <div className="mt-4">
+          <div className="mb-2 flex items-center justify-between text-xs font-medium">
+            <span>
+              Progresso: etapa {etapaAtual + 1} de {ETAPAS.length} — {ETAPAS[etapaAtual]}
+            </span>
+            {etapaAtual < ETAPAS.length - 1 && (
+              <button
+                type="button"
+                onClick={() => setEtapaAtual((s) => s + 1)}
+                className="rounded-lg bg-[#7047EB] px-3 py-1 text-white"
+              >
+                Concluir e liberar próxima etapa
+              </button>
+            )}
+          </div>
+          <div className="h-2 w-full overflow-hidden rounded-full bg-[#FAF9FD]">
+            <div
+              className="h-full bg-[#7047EB] transition-all"
+              style={{ width: `${((etapaAtual + 1) / ETAPAS.length) * 100}%` }}
+            />
+          </div>
+        </div>
+      </header>
+
+      {aviso && (
+        <div role="status" className="mb-4 rounded-xl bg-[#A678DA]/20 px-4 py-2.5 text-sm">
+          {aviso}
+        </div>
+      )}
+
+      {perfil === "visitante" ? (
+        <section className="rounded-2xl border border-[#A678DA]/40 bg-white p-6">
+          <h2 className="text-lg font-semibold">Conteúdo público</h2>
+          <p className="mt-2 text-sm text-[#292535]/80">
+            Solicite o link de acesso ao administrador do salão para confirmar seu cadastro.
+          </p>
+        </section>
+      ) : (
+        <>
+          <section className="mb-6 rounded-2xl border border-[#A678DA]/40 bg-white p-5">
+            <h2 className="mb-3 text-lg font-semibold">
+              {editandoId ? "Editar cliente" : "Cadastrar cliente"}
+            </h2>
+            <form onSubmit={salvarCliente} className="grid gap-3 sm:grid-cols-3">
+              <input
+                type="text"
+                placeholder="Nome da cliente *"
+                value={nome}
+                onChange={(e) => setNome(e.target.value)}
+                disabled={!podeEditar}
+                className="rounded-xl border border-[#292535]/20 px-3 py-2 text-sm"
+              />
+              <input
+                type="tel"
+                placeholder="WhatsApp (ex: 5592999990000) *"
+                value={telefone}
+                onChange={(e) => setTelefone(e.target.value)}
+                disabled={!podeEditar}
+                className="rounded-xl border border-[#292535]/20 px-3 py-2 text-sm"
+              />
+              <input
+                type="date"
+                value={ultimoAtendimento}
+                onChange={(e) => setUltimoAtendimento(e.target.value)}
+                disabled={!podeEditar}
+                className="rounded-xl border border-[#292535]/20 px-3 py-2 text-sm"
+              />
+              <div className="flex gap-2 sm:col-span-3">
+                <button
+                  type="submit"
+                  disabled={!podeEditar}
+                  className="rounded-xl bg-[#7047EB] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+                >
+                  {editandoId ? "Salvar alterações" : "Adicionar cliente"}
+                </button>
+                {editandoId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditandoId(null);
+                      setNome("");
+                      setTelefone("");
+                      setUltimoAtendimento("");
+                    }}
+                    className="rounded-xl border border-[#292535]/20 px-4 py-2 text-sm"
+                  >
+                    Cancelar
+                  </button>
+                )}
+              </div>
+            </form>
+            {erro && <p className="mt-2 text-sm text-red-700">{erro}</p>}
+          </section>
+
+          <section className="rounded-2xl border border-[#A678DA]/40 bg-white p-5">
+            <div className="mb-4 flex flex-wrap gap-3">
+              <input
+                type="search"
+                placeholder="Pesquisar por nome ou telefone..."
+                value={busca}
+                onChange={(e) => setBusca(e.target.value)}
+                className="flex-1 rounded-xl border border-[#292535]/20 px-3 py-2 text-sm"
+              />
+              <select
+                value={filtro}
+                onChange={(e) => setFiltro(e.target.value as "todos" | "pendente" | "enviado")}
+                className="rounded-xl border border-[#292535]/20 px-3 py-2 text-sm"
+              >
+                <option value="todos">Todas</option>
+                <option value="pendente">Aguardando lembrete</option>
+                <option value="enviado">Lembrete enviado</option>
+              </select>
+            </div>
+
+            {filtrados.length === 0 ? (
+              <p className="py-6 text-center text-sm text-[#292535]/70">
+                Nenhuma cliente encontrada para o filtro atual.
+              </p>
+            ) : (
+              <ul className="divide-y divide-[#292535]/10">
+                {filtrados.map((cliente) => (
+                  <li key={cliente.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                    <div>
+                      <p className="font-medium">{cliente.nome}</p>
+                      <p className="text-xs text-[#292535]/70">
+                        Último atendimento: {cliente.ultimoAtendimento} •{" "}
+                        {cliente.lembreteEnviado ? "Lembrete enviado" : "Pendente"}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => enviarLembrete(cliente)}
+                        className="rounded-xl bg-[#7047EB] px-3 py-1.5 text-xs font-medium text-white"
+                      >
+                        Enviar lembrete de retorno
+                      </button>
+                      {podeEditar && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => iniciarEdicao(cliente)}
+                            className="rounded-xl border border-[#292535]/20 px-3 py-1.5 text-xs"
+                          >
+                            Editar
+                          </button>
+                          {confirmarExcluirId === cliente.id ? (
+                            <button
+                              type="button"
+                              onClick={() => excluirConfirmado(cliente.id)}
+                              className="rounded-xl bg-red-600 px-3 py-1.5 text-xs text-white"
+                            >
+                              Confirmar exclusão
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmarExcluirId(cliente.id)}
+                              className="rounded-xl border border-red-300 px-3 py-1.5 text-xs text-red-700"
+                            >
+                              Excluir
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </>
+      )}
+    </main>
+  );
+}
+```
